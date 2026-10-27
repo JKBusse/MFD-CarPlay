@@ -87,6 +87,20 @@ Now put the SD Card in your Raspberry Pi and connect the HAT to the MFD.
 - Later boots use the optimized quiet-boot setup to reduce console output.
 - The image uses a splash screen on boot when Plymouth is available in the target image.
 
+## Now Playing for the MFA
+
+The service `mfd-media` hands what LIVI plays (title, artist, album, position and the cover) to the
+MFA in the instrument cluster, an ESP32 that connects over Wi-Fi to TCP port 4010. It reads LIVI's
+core socket, so it needs no change to LIVI. The protocol is described at the top of
+[config/mfd-media.py](config/mfd-media.py). `FEATURE_MFA_MEDIA=0` leaves it out of the image.
+
+The ESP32 only does 2.4 GHz Wi-Fi, while the image puts the CarPlay hotspot on 5 GHz.
+
+```bash
+journalctl -u mfd-media -f          # what it does
+nc <pi> 4010                        # what the MFA gets
+```
+
 ## Troubleshooting
 
 - Ensure the Raspberry Pi is correctly powered and properly connected to the MFD system.

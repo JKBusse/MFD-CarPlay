@@ -18,6 +18,8 @@ FEATURE_BOOT_SPLASH="${FEATURE_BOOT_SPLASH:-1}"
 FEATURE_OPTIMIZE_BOOT="${FEATURE_OPTIMIZE_BOOT:-1}"
 # Apple MFi coprocessor wired to GPIO 19/26 (native CarPlay without dongle)
 FEATURE_LIVI_MFI="${FEATURE_LIVI_MFI:-0}"
+# What LIVI plays, for the MFA (ESP32) on TCP port 4010 (config/mfd-media.py)
+FEATURE_MFA_MEDIA="${FEATURE_MFA_MEDIA:-1}"
 # Output volume on first start (0.0-1.0, as wpctl/LIVI show it)
 MFD_DEFAULT_VOLUME="${MFD_DEFAULT_VOLUME:-0.89}"
 
@@ -367,6 +369,41 @@ EOF
 		fi
 		run_privileged systemctl set-default multi-user.target
 		run_privileged systemctl enable livi-kiosk.service
+	fi
+}
+
+setup_mfa_media() {
+	echo "→ Setting up the MFA media service (TCP port 4010)"
+	if [ ! -f "$CONFIG_DIR/mfd-media.py" ]; then
+		echo "⚠ $CONFIG_DIR/mfd-media.py not found, skipping"
+		return 0
+	fi
+
+	run_privileged apt-get install -y python3-pil
+	run_privileged install -D -m 0755 "$CONFIG_DIR/mfd-media.py" /usr/local/lib/mfd/mfd-media.py
+
+	# Runs as LIVI's user: LIVI's core socket only takes clients of its own uid.
+	run_privileged tee /etc/systemd/system/mfd-media.service >/dev/null <<EOF
+[Unit]
+Description=What LIVI plays, for the MFA
+After=network.target
+
+[Service]
+Type=simple
+User=$LIVI_USER
+ExecStart=/usr/bin/python3 /usr/local/lib/mfd/mfd-media.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+	if is_chroot_no_systemd; then
+		enable_unit_offline "mfd-media.service" "multi-user.target"
+	else
+		run_privileged systemctl daemon-reload
+		run_privileged systemctl enable mfd-media.service
 	fi
 }
 
@@ -809,6 +846,10 @@ fi
 
 if [ -f "$APPIMAGE_PATH" ] && is_enabled "$FEATURE_LIVI_NATIVE_KIOSK"; then
 	setup_livi_native_kiosk
+fi
+
+if is_enabled "$FEATURE_MFA_MEDIA"; then
+	setup_mfa_media
 fi
 
 setup_firstboot_cloudinit_reboot
