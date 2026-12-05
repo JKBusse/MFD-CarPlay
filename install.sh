@@ -83,7 +83,7 @@ $SUDO apt-get install -y \
 	libxi-dev libx11-dev libxrandr-dev txt2man curl xdg-user-dirs \
 	bluez libspa-0.2-bluetooth hostapd dnsmasq-base iw rfkill \
 	python3-pip pulseaudio-utils python3-dbus python3-gi python3-smbus2 \
-	avahi-daemon libva2 libva-drm2 libva-x11-2 libssh-4
+	avahi-daemon avahi-utils libva2 libva-drm2 libva-x11-2 libssh-4
 
 # Move config if present (guard against missing file when run from CI)
 if [ -f "$CONFIG_DIR/config.txt" ]; then
