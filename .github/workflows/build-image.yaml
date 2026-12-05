@@ -32,8 +32,11 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt update
+          # Ubuntu 26.04 dropped qemu-user-static: qemu-user ships the static
+          # emulators and qemu-user-binfmt registers them for foreign binaries.
           sudo apt install -y \
-            qemu-user-static \
+            qemu-user \
+            qemu-user-binfmt \
             unzip \
             wget \
             xz-utils \
@@ -83,10 +86,18 @@ jobs:
 
       - name: Prepare chroot environment
         run: |
-          sudo cp /usr/bin/qemu-aarch64-static /mnt/rpi/usr/bin/
+          # Copy the aarch64 emulator to the path binfmt runs it from, so it is
+          # found inside the chroot whatever the runner's package calls it.
+          sudo systemctl restart systemd-binfmt || true
+          QEMU=$(sed -n 's/^interpreter //p' /proc/sys/fs/binfmt_misc/qemu-aarch64)
+          echo "binfmt interpreter: $QEMU"
+          grep '^flags' /proc/sys/fs/binfmt_misc/qemu-aarch64
+          sudo mkdir -p "/mnt/rpi$(dirname "$QEMU")"
+          sudo cp "$QEMU" "/mnt/rpi$QEMU"
           sudo mount --bind /dev /mnt/rpi/dev
           sudo mount --bind /sys /mnt/rpi/sys
           sudo mount --bind /proc /mnt/rpi/proc
+          sudo chroot /mnt/rpi /bin/uname -m
 
       - name: Copy installer payload into image
         run: |
