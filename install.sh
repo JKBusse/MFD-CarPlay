@@ -20,6 +20,8 @@ FEATURE_OPTIMIZE_BOOT="${FEATURE_OPTIMIZE_BOOT:-1}"
 FEATURE_LIVI_MFI="${FEATURE_LIVI_MFI:-0}"
 # What LIVI plays, for the MFA (ESP32) on TCP port 4010 (config/mfd-media.py)
 FEATURE_MFA_MEDIA="${FEATURE_MFA_MEDIA:-1}"
+# Echo and driving-noise filter on the hands-free mic (config/pipewire-echo-cancel.conf)
+FEATURE_MIC_ECHO_CANCEL="${FEATURE_MIC_ECHO_CANCEL:-1}"
 # Output volume on first start (0.0-1.0, as wpctl/LIVI show it)
 MFD_DEFAULT_VOLUME="${MFD_DEFAULT_VOLUME:-0.89}"
 
@@ -404,6 +406,39 @@ EOF
 	else
 		run_privileged systemctl daemon-reload
 		run_privileged systemctl enable mfd-media.service
+	fi
+}
+
+setup_mic_echo_cancel() {
+	echo "→ Setting up echo and noise cancellation for the hands-free mic"
+	if [ ! -f "$CONFIG_DIR/pipewire-echo-cancel.conf" ]; then
+		echo "⚠ $CONFIG_DIR/pipewire-echo-cancel.conf not found, skipping"
+		return 0
+	fi
+
+	# The WebRTC canceller ships in libspa-0.2-modules, which pipewire already pulls in.
+	run_privileged apt-get install -y libspa-0.2-modules
+	run_privileged install -D -m 0644 "$CONFIG_DIR/pipewire-echo-cancel.conf" \
+		/etc/pipewire/pipewire.conf.d/50-mfd-echo-cancel.conf
+
+	# LIVI records from the cleaned source. Done here and not in livi-config.json,
+	# so turning the feature off leaves the config pointing at the raw sound card.
+	run_privileged mkdir -p "$LIVI_USERDATA_DIR"
+	run_privileged python3 - "$LIVI_CONFIG_PATH" <<'PY'
+import json, sys
+path = sys.argv[1]
+try:
+    with open(path) as f:
+        cfg = json.load(f)
+except (OSError, ValueError):
+    cfg = {}
+cfg["audioInputDevice"] = "mfd_mic"
+cfg["audioInputDeviceLabel"] = "MFD Mikrofon (Echo-/Rauschfilter)"
+with open(path, "w") as f:
+    json.dump(cfg, f, indent=2)
+PY
+	if id -u "$LIVI_USER" >/dev/null 2>&1; then
+		run_privileged chown -R "$LIVI_USER:$LIVI_USER" "$LIVI_USERDATA_DIR" || true
 	fi
 }
 
@@ -850,6 +885,10 @@ fi
 
 if is_enabled "$FEATURE_MFA_MEDIA"; then
 	setup_mfa_media
+fi
+
+if is_enabled "$FEATURE_MIC_ECHO_CANCEL"; then
+	setup_mic_echo_cancel
 fi
 
 setup_firstboot_cloudinit_reboot
